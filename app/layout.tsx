@@ -30,11 +30,6 @@ export const metadata: Metadata = {
   category: "Education",
   alternates: {
     canonical: "/",
-    types: {
-      "text/html": [
-        { url: REGISTRATION_URL, title: "Register for the program" },
-      ],
-    },
   },
   openGraph: {
     type: "website",

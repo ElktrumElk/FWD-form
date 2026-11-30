@@ -15,7 +15,8 @@ function normalizeSiteUrl(value: string | undefined): string {
 }
 
 export const SITE_URL = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
-export const REGISTRATION_URL = `${SITE_URL}/#register`;
+export const SITE_URL_WITH_SLASH = `${SITE_URL}/`;
+export const REGISTRATION_URL = `${SITE_URL_WITH_SLASH}#register`;
 
 export const SEO_TITLE = `Program to Master Fullstack Web Development in ${SITE_COUNTRY} | Register Now`;
 
