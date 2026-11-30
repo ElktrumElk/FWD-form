@@ -1,5 +1,6 @@
 import { PROGRAM, formatFee } from "@/lib/config/program";
 import {
+  COMPANY_NAME,
   REGISTRATION_URL,
   SEO_DESCRIPTION,
   SITE_COUNTRY,
@@ -17,7 +18,8 @@ export function buildCourseSchema() {
     inLanguage: "en",
     provider: {
       "@type": "Organization",
-      name: `${PROGRAM.name} Program`,
+      name: COMPANY_NAME,
+      alternateName: `${PROGRAM.name} Program`,
       telephone: PROGRAM.contactPhone,
       address: {
         "@type": "PostalAddress",

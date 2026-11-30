@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { SiteHeader } from "@/components/site/site-header";
 import { PROGRAM } from "@/lib/config/program";
 import {
+  COMPANY_NAME,
   REGISTRATION_URL,
   SEO_DESCRIPTION,
   SEO_KEYWORDS,
@@ -19,14 +20,14 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: SEO_TITLE,
-    template: `%s | ${PROGRAM.shortName} ${SITE_COUNTRY}`,
+    template: `%s | ${COMPANY_NAME} ${SITE_COUNTRY}`,
   },
   description: SEO_DESCRIPTION,
-  applicationName: `${PROGRAM.name} Program`,
+  applicationName: `${COMPANY_NAME} ${PROGRAM.name}`,
   keywords: SEO_KEYWORDS,
-  authors: [{ name: `${PROGRAM.name} Program` }],
-  creator: `${PROGRAM.name} Program`,
-  publisher: `${PROGRAM.name} Program`,
+  authors: [{ name: COMPANY_NAME }],
+  creator: COMPANY_NAME,
+  publisher: COMPANY_NAME,
   category: "Education",
   ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
     ? {
@@ -41,7 +42,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: SITE_URL,
-    siteName: `${PROGRAM.name} Program`,
+    siteName: COMPANY_NAME,
     locale: SITE_LOCALE,
     title: SEO_TITLE,
     description: SEO_DESCRIPTION,
