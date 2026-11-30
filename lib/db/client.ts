@@ -4,9 +4,9 @@ import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import { getDatabaseUrl } from "@/lib/config/env";
 import { getDatabaseErrorCode } from "./connection-error";
 
-// Short attempts with retries are more reliable against transient Neon/network
-// timeouts than one long attempt, while keeping a similar total time budget.
-export const DB_ATTEMPT_TIMEOUT_MS = 12_000;
+// Retries are more reliable against transient Neon/network timeouts and compute
+// wake-ups than a single attempt.
+export const DB_ATTEMPT_TIMEOUT_MS = 30_000;
 export const DB_SCHEMA_TIMEOUT_MS = 30_000;
 export const DB_MAX_ATTEMPTS = 3;
 export const DB_RETRY_DELAY_MS = 600;

@@ -23,7 +23,7 @@ Environment variables:
 
 On success, Brevo sends two emails: a thank-you message to the registrant and a
 notification with the registration details to the owners
-(`festincacole373@gmail.com`, `favmac007@gmail.com`). Registration is still
+(`festinacole373@gmail.com`, `favmac007@gmail.com`). Registration is still
 saved if either email fails; the failure is logged on the server and never
 shown as a registration failure to the user.
 
@@ -76,12 +76,19 @@ Run `npm run db:check` to test the connection and `npm run db:migrate` to
 create/verify the table explicitly (the app also does this on first submit). The
 app uses Neon's serverless driver, so queries travel over HTTPS instead of raw
 PostgreSQL TCP port 5432. Transient `ETIMEDOUT` / `ENETUNREACH` failures are
-retried automatically (three attempts with short backoff; 12 seconds for
-queries, 30 seconds for schema statements while Neon wakes a paused compute). If all
+retried automatically (three 30-second attempts with short backoff, covering
+Neon waking a paused compute). If all
 attempts fail, the machine running Next.js cannot reliably reach the Neon host
 over HTTPS (firewall, IP allowlist, paused database, or blocked network). The
 form always shows a friendly message; technical details are logged on the
 server only.
+
+## Test the owner alert
+
+Run `npm run email:test` to send a clearly marked test notification to both
+owner addresses using the configured Brevo sender. If Brevo returns `401`, add
+the machine's public IP to **Brevo dashboard > Security > Authorised IPs** and
+run the command again.
 
 ## NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 

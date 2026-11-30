@@ -5,10 +5,13 @@ import { neon } from "@neondatabase/serverless";
 const { loadEnvConfig } = nextEnv;
 loadEnvConfig(process.cwd());
 
-export const DB_ATTEMPT_TIMEOUT_MS = 12_000;
+export const DB_ATTEMPT_TIMEOUT_MS = 30_000;
 export const DB_SCHEMA_TIMEOUT_MS = 30_000;
 export const DB_MAX_ATTEMPTS = 3;
 export const DB_RETRY_DELAY_MS = 600;
+
+// Some hosts resolve to unreachable IPv6 addresses. Prefer IPv4 for Neon.
+setDefaultResultOrder("ipv4first");
 
 const RETRYABLE_CODES = new Set([
   "ETIMEDOUT",
