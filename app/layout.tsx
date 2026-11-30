@@ -28,6 +28,13 @@ export const metadata: Metadata = {
   creator: `${PROGRAM.name} Program`,
   publisher: `${PROGRAM.name} Program`,
   category: "Education",
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? {
+        verification: {
+          google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+        },
+      }
+    : {}),
   alternates: {
     canonical: "/",
   },

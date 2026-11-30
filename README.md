@@ -19,6 +19,7 @@ Environment variables:
 | `BREVO_SENDER_EMAIL`                | Verified Brevo sender address.                                 |
 | `BREVO_SENDER_NAME`                 | Display name for the confirmation email sender.                |
 | `NEXT_PUBLIC_SITE_URL`               | Domain used in canonical/OG tags, `sitemap.xml`, and `robots.txt`. |
+| `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Google Search Console token rendered as a meta tag.              |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | Optional, for stable Server Actions across deployments.        |
 
 On success, Brevo sends two emails: a thank-you message to the registrant and a
@@ -68,7 +69,10 @@ links (including a direct `/#register` link), Open Graph/Twitter cards, and
 index/follow robots directives. JSON-LD `Course` structured data is rendered by
 `components/seo/structured-data.tsx`. Crawlers can read `/sitemap.xml` and
 `/robots.txt` (the API route is disallowed). Set `NEXT_PUBLIC_SITE_URL` to your
-real domain before deploying so all absolute URLs are correct.
+real domain before deploying so all absolute URLs are correct. Google Search
+Console verification is handled by the `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`
+meta tag, so the `fwd` DNS name can remain a Vercel CNAME instead of a TXT
+record.
 
 ## Troubleshooting registration
 
