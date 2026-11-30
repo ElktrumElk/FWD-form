@@ -14,7 +14,7 @@ Environment variables:
 
 | Variable                            | Purpose                                                       |
 | ----------------------------------- | ------------------------------------------------------------- |
-| `DATABASE_URL`                      | PostgreSQL connection string. The table is created on demand.  |
+| `DATABASE_URL`                      | Neon connection string. Queries use HTTPS via Neon's serverless driver; the table is created on demand. |
 | `BREVO_API_KEY`                     | Brevo API key used for the automatic confirmation email.       |
 | `BREVO_SENDER_EMAIL`                | Verified Brevo sender address.                                 |
 | `BREVO_SENDER_NAME`                 | Display name for the confirmation email sender.                |
@@ -45,7 +45,7 @@ components/
   icons/                       One file per SVG icon
 lib/
   config/                      Program details and environment access
-  db/                          Pool, schema, capacity-safe insert
+  db/                          Neon HTTP client, schema, capacity-safe insert
   email/                       Brevo client and thank-you email builder
   mappers/                     FormData/JSON → typed input
   services/                    Registration orchestration
@@ -73,12 +73,15 @@ real domain before deploying so all absolute URLs are correct.
 ## Troubleshooting registration
 
 Run `npm run db:check` to test the connection and `npm run db:migrate` to
-create/verify the table explicitly (the app also does this on first submit). A
-`ETIMEDOUT` / `ENETUNREACH` / `ECONNREFUSED` result means the machine running
-Next.js cannot reach the database host on port 5432 (firewall, IP allowlist,
-paused database, or blocked network). In development, the form now shows this
-reason instead of a generic message; production keeps the friendly message and
-logs the detail on the server.
+create/verify the table explicitly (the app also does this on first submit). The
+app uses Neon's serverless driver, so queries travel over HTTPS instead of raw
+PostgreSQL TCP port 5432. Transient `ETIMEDOUT` / `ENETUNREACH` failures are
+retried automatically (three attempts with short backoff; 12 seconds for
+queries, 30 seconds for schema statements while Neon wakes a paused compute). If all
+attempts fail, the machine running Next.js cannot reliably reach the Neon host
+over HTTPS (firewall, IP allowlist, paused database, or blocked network). The
+form always shows a friendly message; technical details are logged on the
+server only.
 
 ## NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 

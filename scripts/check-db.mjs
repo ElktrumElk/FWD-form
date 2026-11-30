@@ -1,35 +1,24 @@
-import nextEnv from "@next/env";
-import pg from "pg";
-
-const { loadEnvConfig } = nextEnv;
-loadEnvConfig(process.cwd());
-
-const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-  console.error("Database connection is not configured. Add the connection details to your environment file.");
-  process.exit(1);
-}
-
-const pool = new pg.Pool({
-  connectionString,
-  max: 1,
-  connectionTimeoutMillis: 30000,
-});
+import {
+  dbFetchOptions,
+  errorCode,
+  getSql,
+  withDbRetry,
+} from "./db-runtime.mjs";
 
 try {
-  await pool.query("SELECT 1 AS ok");
+  const sql = getSql();
+
+  await withDbRetry(
+    () => sql.query("SELECT 1 AS ok", [], dbFetchOptions()),
+    { label: "Connection check" },
+  );
+
   console.log("Database connection OK");
 } catch (error) {
-  const code =
-    error?.code ??
-    error?.errors?.find((item) => item?.code)?.code ??
-    "UNKNOWN";
+  const code = errorCode(error) ?? "UNKNOWN";
 
   console.error(
-    `Database connection failed (${code}). Check the database host/IP allowlist and network access to port 5432.`,
+    `Database connection failed (${code}). Check the database host/IP allowlist and outbound HTTPS access.`,
   );
   process.exitCode = 1;
-} finally {
-  await pool.end();
 }

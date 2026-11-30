@@ -1,36 +1,28 @@
-import nextEnv from "@next/env";
-import pg from "pg";
-import { CREATE_REGISTRATIONS_TABLE } from "../lib/db/schema.mjs";
-
-const { loadEnvConfig } = nextEnv;
-loadEnvConfig(process.cwd());
-
-const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-  console.error("Database connection is not configured. Add the connection details to your environment file.");
-  process.exit(1);
-}
-
-const pool = new pg.Pool({
-  connectionString,
-  max: 1,
-  connectionTimeoutMillis: 30000,
-});
+import { REGISTRATION_SCHEMA_STATEMENTS } from "../lib/db/schema.mjs";
+import {
+  DB_SCHEMA_TIMEOUT_MS,
+  dbFetchOptions,
+  errorCode,
+  getSql,
+  withDbRetry,
+} from "./db-runtime.mjs";
 
 try {
-  await pool.query(CREATE_REGISTRATIONS_TABLE);
+  const sql = getSql();
+
+  for (const statement of REGISTRATION_SCHEMA_STATEMENTS) {
+    await withDbRetry(
+      () => sql.query(statement, [], dbFetchOptions(DB_SCHEMA_TIMEOUT_MS)),
+      { label: "Migration" },
+    );
+  }
+
   console.log("Database schema is ready");
 } catch (error) {
-  const code =
-    error?.code ??
-    error?.errors?.find((item) => item?.code)?.code ??
-    "UNKNOWN";
+  const code = errorCode(error) ?? "UNKNOWN";
 
   console.error(
-    `Migration failed (${code}). Check the database host/IP allowlist and network access to port 5432.`,
+    `Migration failed (${code}). Check the database host/IP allowlist and outbound HTTPS access.`,
   );
   process.exitCode = 1;
-} finally {
-  await pool.end();
 }

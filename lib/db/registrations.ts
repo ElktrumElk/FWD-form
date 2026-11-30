@@ -1,11 +1,18 @@
 import "server-only";
 import { PROGRAM } from "@/lib/config/program";
 import type { RegistrationInput } from "@/lib/types/registration";
-import { getDbPool } from "./client";
+import {
+  DB_MAX_ATTEMPTS,
+  DB_SCHEMA_TIMEOUT_MS,
+  dbFetchOptions,
+  getSql,
+  withDbRetry,
+} from "./client";
 import { isUniqueViolation } from "./errors";
-import { CREATE_REGISTRATIONS_TABLE } from "./schema";
+import { REGISTRATION_SCHEMA_STATEMENTS } from "./schema.mjs";
 
 const CAPACITY_LOCK_KEY = "fwd:registrations:capacity";
+const RECENT_REGISTRATION_WINDOW_MS = 5 * 60_000;
 
 export class RegistrationFullError extends Error {
   constructor() {
@@ -21,54 +28,113 @@ export class DuplicateRegistrationError extends Error {
   }
 }
 
-export async function insertRegistration(input: RegistrationInput): Promise<number> {
-  const client = await getDbPool().connect();
+let schemaReady: Promise<void> | undefined;
+
+async function ensureSchema(): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      const sql = getSql();
+
+      for (const statement of REGISTRATION_SCHEMA_STATEMENTS) {
+        await withDbRetry(
+          () => sql.query(statement, [], dbFetchOptions(DB_SCHEMA_TIMEOUT_MS)),
+          { label: "schema setup" },
+        );
+      }
+    })().catch((error) => {
+      // Allow a retry if all attempts failed due to a temporary outage.
+      schemaReady = undefined;
+      throw error;
+    });
+  }
+
+  await schemaReady;
+}
+
+async function insertOnce(input: RegistrationInput): Promise<number> {
+  const sql = getSql();
 
   try {
-    await client.query(CREATE_REGISTRATIONS_TABLE);
-    await client.query("BEGIN");
-
-    try {
-      // Serializes the count + insert so concurrent requests cannot exceed capacity.
-      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
-        CAPACITY_LOCK_KEY,
-      ]);
-
-      const countResult = await client.query<{ total: string }>(
-        "SELECT COUNT(*)::text AS total FROM registrations",
-      );
-      const total = Number(countResult.rows[0]?.total ?? "0");
-
-      if (total >= PROGRAM.capacity) {
-        throw new RegistrationFullError();
-      }
-
-      const insertResult = await client.query<{ id: string }>(
-        `INSERT INTO registrations
+    // One non-interactive HTTP transaction: the advisory lock serializes the
+    // count + insert so concurrent submissions cannot exceed the capacity.
+    const results = await sql.transaction((txn) => [
+      txn`SELECT pg_advisory_xact_lock(hashtext(${CAPACITY_LOCK_KEY}))`,
+      txn`
+        WITH total AS (
+          SELECT COUNT(*)::int AS total FROM registrations
+        )
+        INSERT INTO registrations
           (full_name, email, date_of_birth, phone_number, address)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING id`,
-        [
-          input.fullName,
-          input.email.toLowerCase(),
-          input.dateOfBirth,
-          input.phoneNumber,
-          input.address,
-        ],
-      );
+        SELECT
+          ${input.fullName},
+          ${input.email.toLowerCase()},
+          ${input.dateOfBirth},
+          ${input.phoneNumber},
+          ${input.address}
+        WHERE (SELECT total FROM total) < ${PROGRAM.capacity}
+        RETURNING id
+      `,
+    ], dbFetchOptions());
 
-      await client.query("COMMIT");
-      return Number(insertResult.rows[0].id);
-    } catch (error) {
-      await client.query("ROLLBACK");
+    const insertRows = results[1] as { id: string | number }[];
+    const id = insertRows[0]?.id;
 
-      if (isUniqueViolation(error)) {
-        throw new DuplicateRegistrationError();
-      }
-
-      throw error;
+    if (id === undefined) {
+      throw new RegistrationFullError();
     }
-  } finally {
-    client.release();
+
+    return Number(id);
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new DuplicateRegistrationError();
+    }
+
+    throw error;
+  }
+}
+
+async function findRecentRegistrationId(email: string): Promise<number | undefined> {
+  const sql = getSql();
+  const rows = (await withDbRetry(
+    () => sql.query(
+      `SELECT id FROM registrations
+       WHERE LOWER(email) = LOWER($1)
+         AND created_at >= NOW() - ($2 * INTERVAL '1 second')
+       ORDER BY id DESC
+       LIMIT 1`,
+      [email, RECENT_REGISTRATION_WINDOW_MS / 1000],
+      dbFetchOptions(),
+    ),
+    { label: "registration lookup" },
+  )) as { id: string | number }[];
+
+  const id = rows[0]?.id;
+  return id === undefined ? undefined : Number(id);
+}
+
+export async function insertRegistration(input: RegistrationInput): Promise<number> {
+  await ensureSchema();
+
+  let sawTransientFailure = false;
+
+  try {
+    return await withDbRetry(() => insertOnce(input), {
+      attempts: DB_MAX_ATTEMPTS,
+      label: "registration insert",
+      onRetry: () => {
+        sawTransientFailure = true;
+      },
+    });
+  } catch (error) {
+    // If a timed-out attempt actually committed, the retry sees a duplicate.
+    // Recover the saved row instead of telling the user registration failed.
+    if (error instanceof DuplicateRegistrationError && sawTransientFailure) {
+      const existingId = await findRecentRegistrationId(input.email);
+      if (existingId !== undefined) {
+        return existingId;
+      }
+    }
+
+    throw error;
   }
 }
