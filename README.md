@@ -1,36 +1,96 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fullstack Web Development — Registration
 
-## Getting Started
+A responsive Next.js registration page for a fullstack web development program.
+The roadmap is **HTML → CSS → JavaScript → React → Node.js → Databases**, the fee
+is **LE 1000**, there are **20 slots**, and enquiries go to **033285333**.
 
-First, run the development server:
+## Setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+1. Install dependencies: `npm install`
+2. Fill in `.env.local` using `.env.example` as the template.
+3. Start the app: `npm run dev`
+
+Environment variables:
+
+| Variable                            | Purpose                                                       |
+| ----------------------------------- | ------------------------------------------------------------- |
+| `DATABASE_URL`                      | PostgreSQL connection string. The table is created on demand.  |
+| `BREVO_API_KEY`                     | Brevo API key used for the automatic confirmation email.       |
+| `BREVO_SENDER_EMAIL`                | Verified Brevo sender address.                                 |
+| `BREVO_SENDER_NAME`                 | Display name for the confirmation email sender.                |
+| `NEXT_PUBLIC_SITE_URL`               | Domain used in canonical/OG tags, `sitemap.xml`, and `robots.txt`. |
+| `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | Optional, for stable Server Actions across deployments.        |
+
+On success, Brevo sends two emails: a thank-you message to the registrant and a
+notification with the registration details to the owners
+(`festincacole373@gmail.com`, `favmac007@gmail.com`). Registration is still
+saved if either email fails; the failure is logged on the server and never
+shown as a registration failure to the user.
+
+## Structure
+
+```
+app/
+  actions/register.ts          Server Action used by the form
+  api/register/route.ts        POST endpoint (form-data or JSON)
+  page.tsx                     Page composition only
+  layout.tsx                   Root layout + metadata
+components/
+  form/                        Reusable label, input, error primitives
+  registration/fields/         One file per form field
+  registration/                Form, status, submit button, sidebar, section
+  program/                     Hero, stats, roadmap pieces
+  site/                        Header, footer, brand
+  ui/                          Container, section, heading, card
+  icons/                       One file per SVG icon
+lib/
+  config/                      Program details and environment access
+  db/                          Pool, schema, capacity-safe insert
+  email/                       Brevo client and thank-you email builder
+  mappers/                     FormData/JSON → typed input
+  services/                    Registration orchestration
+  types/                       Shared types and initial form state
+  validation/                  Zod schema and server validation
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## API
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`POST /api/register` accepts either `multipart/form-data` or JSON with the keys
+`fullName`, `email`, `dateOfBirth`, `phoneNumber`, and `address`. Responses use
+`201` on success, `409` when the cohort is full or the email is duplicated,
+`422` for validation errors, and `500` for unexpected failures.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## SEO
 
-## Learn More
+`app/layout.tsx` exports Google-ready metadata: a keyword-rich title and
+description, contact and Sierra Leone location tags, canonical and alternate
+links (including a direct `/#register` link), Open Graph/Twitter cards, and
+index/follow robots directives. JSON-LD `Course` structured data is rendered by
+`components/seo/structured-data.tsx`. Crawlers can read `/sitemap.xml` and
+`/robots.txt` (the API route is disallowed). Set `NEXT_PUBLIC_SITE_URL` to your
+real domain before deploying so all absolute URLs are correct.
 
-To learn more about Next.js, take a look at the following resources:
+## Troubleshooting registration
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Run `npm run db:check` to test the connection and `npm run db:migrate` to
+create/verify the table explicitly (the app also does this on first submit). A
+`ETIMEDOUT` / `ENETUNREACH` / `ECONNREFUSED` result means the machine running
+Next.js cannot reach the database host on port 5432 (firewall, IP allowlist,
+paused database, or blocked network). In development, the form now shows this
+reason instead of a generic message; production keeps the friendly message and
+logs the detail on the server.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 
-## Deploy on Vercel
+Next.js encrypts Server Action references and closed-over variables at build
+time. By default the key is generated per build, which is fine for local dev
+and a single instance. For self-hosting with multiple instances or rolling
+deployments, set one stable base64-encoded 32-byte key everywhere:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+openssl rand -base64 32
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Put the output in `.env.local` (and in your hosting provider's environment
+variables) as `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=<generated value>`. It is
+unrelated to database connectivity.
