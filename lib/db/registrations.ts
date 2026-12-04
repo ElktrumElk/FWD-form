@@ -138,3 +138,127 @@ export async function insertRegistration(input: RegistrationInput): Promise<numb
     throw error;
   }
 }
+
+export type RegistrationRecord = {
+  id: number;
+  fullName: string;
+  email: string;
+  dateOfBirth: string;
+  phoneNumber: string;
+  address: string;
+  createdAt: string;
+  paidAt: string | null;
+};
+
+type RegistrationRow = {
+  id: string | number;
+  full_name: string;
+  email: string;
+  date_of_birth: string;
+  phone_number: string;
+  address: string;
+  created_at: string;
+  paid_at: string | null;
+};
+
+const REGISTRATION_SELECT = `
+  SELECT
+    id,
+    full_name,
+    email,
+    date_of_birth::text AS date_of_birth,
+    phone_number,
+    address,
+    created_at::text AS created_at,
+    paid_at::text AS paid_at
+  FROM registrations
+`;
+
+function mapRegistrationRow(row: RegistrationRow): RegistrationRecord {
+  return {
+    id: Number(row.id),
+    fullName: row.full_name,
+    email: row.email,
+    dateOfBirth: row.date_of_birth,
+    phoneNumber: row.phone_number,
+    address: row.address,
+    createdAt: row.created_at,
+    paidAt: row.paid_at,
+  };
+}
+
+export async function listRegistrations(): Promise<RegistrationRecord[]> {
+  await ensureSchema();
+
+  const rows = (await withDbRetry(
+    () =>
+      getSql().query(
+        `${REGISTRATION_SELECT} ORDER BY created_at DESC, id DESC`,
+        [],
+        dbFetchOptions(),
+      ),
+    { label: "registration list" },
+  )) as RegistrationRow[];
+
+  return rows.map(mapRegistrationRow);
+}
+
+export async function deleteRegistrationById(id: number): Promise<boolean> {
+  await ensureSchema();
+
+  const rows = (await withDbRetry(
+    () =>
+      getSql().query(
+        "DELETE FROM registrations WHERE id = $1 RETURNING id",
+        [id],
+        dbFetchOptions(),
+      ),
+    { label: "registration delete" },
+  )) as { id: string | number }[];
+
+  return rows.length > 0;
+}
+
+export type MarkPaidResult =
+  | { status: "paid"; paidAt: string }
+  | { status: "already_paid" }
+  | { status: "not_found" };
+
+export async function markRegistrationPaid(
+  id: number,
+): Promise<MarkPaidResult> {
+  await ensureSchema();
+
+  const updatedRows = (await withDbRetry(
+    () =>
+      getSql().query(
+        `UPDATE registrations
+         SET paid_at = NOW()
+         WHERE id = $1 AND paid_at IS NULL
+         RETURNING paid_at::text AS paid_at`,
+        [id],
+        dbFetchOptions(),
+      ),
+    { label: "registration mark paid" },
+  )) as { paid_at: string }[];
+
+  const updated = updatedRows[0];
+
+  if (updated) {
+    return { status: "paid", paidAt: updated.paid_at };
+  }
+
+  const existingRows = (await withDbRetry(
+    () =>
+      getSql().query(
+        "SELECT id FROM registrations WHERE id = $1 LIMIT 1",
+        [id],
+        dbFetchOptions(),
+      ),
+    { label: "registration payment lookup" },
+  )) as { id: string | number }[];
+
+  return existingRows.length > 0
+    ? { status: "already_paid" }
+    : { status: "not_found" };
+}

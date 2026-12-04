@@ -20,6 +20,10 @@ Environment variables:
 | `BREVO_SENDER_NAME`                 | Display name for the confirmation email sender.                |
 | `NEXT_PUBLIC_SITE_URL`               | Domain used in canonical/OG tags, `sitemap.xml`, and `robots.txt`. |
 | `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` | Google Search Console token rendered as a meta tag.              |
+| `ADMIN_USERNAME`                    | Username for the private admin panel.                          |
+| `ADMIN_PASSWORD_HASH`               | One-way scrypt hash of the admin password (never the raw password). |
+| `ADMIN_SESSION_SECRET`              | Optional secret for signing the admin session cookie. Falls back to a value derived from `ADMIN_PASSWORD_HASH`. |
+| `ADMIN_NOTIFICATION_EMAILS`         | Optional comma-separated payment notification recipients. Defaults to the two admin addresses. |
 | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | Optional, for stable Server Actions across deployments.        |
 
 On success, Brevo sends two emails: a thank-you message to the registrant and a
@@ -33,10 +37,12 @@ shown as a registration failure to the user.
 ```
 app/
   actions/register.ts          Server Action used by the form
+  admin/                       Private login, dashboard, and admin actions
   api/register/route.ts        POST endpoint (form-data or JSON)
   page.tsx                     Page composition only
   layout.tsx                   Root layout + metadata
 components/
+  admin/                       Login form and email composers
   form/                        Reusable label, input, error primitives
   registration/fields/         One file per form field
   registration/                Form, status, submit button, sidebar, section
@@ -45,14 +51,55 @@ components/
   ui/                          Container, section, heading, card
   icons/                       One file per SVG icon
 lib/
+  auth/                        Password hashing and admin session cookies
   config/                      Program details and environment access
   db/                          Neon HTTP client, schema, capacity-safe insert
-  email/                       Brevo client and thank-you email builder
+  email/                       Brevo client and email builders
   mappers/                     FormData/JSON → typed input
   services/                    Registration orchestration
   types/                       Shared types and initial form state
   validation/                  Zod schema and server validation
+proxy.ts                       Redirects /admin when no session cookie exists
 ```
+
+## Admin panel
+
+The private admin panel lives at `/admin`. It is intentionally not linked from
+the public site, is excluded in `robots.txt`, and sends `noindex` metadata. Open
+`/admin/login` directly to sign in.
+
+Admin credentials come from the environment:
+
+1. Pick a username and put it in `ADMIN_USERNAME`.
+2. Generate a password hash and add the printed line to `.env.local`:
+
+   ```bash
+   npm run admin:hash -- "choose-a-strong-password"
+   ```
+
+3. Optionally add a dedicated `ADMIN_SESSION_SECRET` (recommended for
+   production):
+
+   ```bash
+   openssl rand -base64 32
+   ```
+
+4. Restart the dev server and open `/admin/login`.
+
+The password is stored only as a scrypt hash in the environment, never as plain
+text. The generated hash uses `:` separators because Next.js expands `$` inside
+`.env` files. Restart the dev server after changing any admin environment
+variable. After signing in, the panel lists every registered participant with their
+name, email, phone number, date of birth, address, and registration time. Each
+row has a **Respond** button that opens a composer and sends a direct email to
+that participant, plus a **Delete** button that permanently removes the
+registration from the database after confirmation. Unpaid participants also
+have a **Mark paid** button. Marking someone paid records the payment time,
+sends them an automatic receipt, and emails a copy to the admin notification
+addresses. Paid participants show a green **Paid** badge with the payment date.
+The **Email everyone** button sends a separate copy of a broadcast message to
+every registered email address. All admin actions verify the signed, HTTP-only
+session cookie on the server before changing data or sending anything.
 
 ## API
 
